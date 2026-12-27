@@ -1,0 +1,15 @@
+{
+  "name": "booster-flow",
+  "version": "0.1.0",
+  "description": "A lighter way to run the mvp stages: a booster-flow-lean scope that drops the summary confirmation and the learnings ritual, plus a rule that recommends small Bolts and continuing automatically after the skeleton. Plan approval stays on.",
+  "author": { "name": "k2works" },
+  "dependencies": ["core"],
+  "aidlc": {
+    "rulesLevel": "team",
+    "contributes": {
+      "overlays": "contributions/",
+      "scopes": "scopes/",
+      "memory": "memory/"
+    }
+  }
+}

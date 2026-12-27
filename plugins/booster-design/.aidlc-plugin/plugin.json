@@ -1,0 +1,16 @@
+{
+  "name": "booster-design",
+  "version": "0.1.0",
+  "description": "claude-code-booster's architecture defaults as short team rules plus an advisory check that a unit's design states its component boundaries and how they are verified. Rules and a check only; no knowledge files.",
+  "author": { "name": "k2works" },
+  "dependencies": ["core"],
+  "aidlc": {
+    "rulesLevel": "team",
+    "contributes": {
+      "overlays": "contributions/",
+      "sensors": "sensors/",
+      "tools": "tools/",
+      "memory": "memory/"
+    }
+  }
+}
