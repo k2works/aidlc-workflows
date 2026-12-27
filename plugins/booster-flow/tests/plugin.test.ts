@@ -66,6 +66,7 @@ describe("booster plugins: authored content", () => {
     expect(scope).toMatch(/^plan_approval: on$/m);
     expect(scope).toMatch(/^summary_confirmation: off$/m);
     expect(scope).toMatch(/^learnings: off$/m);
+    expect(scope).toMatch(/^guard_policy: off$/m);
   });
   test("neither plugin ships a setting field a plugin may not carry", () => {
     for (const root of [FLOW, DESIGN]) {
