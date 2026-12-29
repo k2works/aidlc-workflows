@@ -13,8 +13,14 @@ fragments:
 
 ### Step (booster-design): State the component boundaries
 
-In `logical-components.md`, add a `## Component Boundaries` section. List the
-components this unit touches, the role each class plays (domain, application,
-adapter) and the published contract each component exposes. Name the automated
-check that guards these boundaries (a test that runs with the unit tests). If
-you could not add one, write the reason under the same heading as a deviation.
+In `logical-components.md`, add a `## Component Boundaries` section. List only
+the components this unit touches and the role each class plays (domain,
+application, adapter). Then list each boundary rule on its own line:
+
+`- AR-1 | domain code imports no adapter | check: \`ArchitectureTest#domain_has_no_adapter_dependency\``
+
+The id (`AR-1`) and the test in backticks (`Class#method`) are both required: a
+sensor reads them later and looks for that test. If you could not add a check
+for a rule, write the line as a `deviation` with the reason. Do not create empty
+packages or folders for components this unit does not use; add them in the unit
+that needs them.

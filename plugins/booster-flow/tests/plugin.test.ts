@@ -14,7 +14,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NATIVE_FIXTURE_SETUP_TIMEOUT_MS } from "../../../tests/harness/test-budget.ts";
 import { validatePluginContent } from "../../../tests/harness/plugin-kit.ts";
-import { evaluate } from "../../booster-design/tools/aidlc-sensor-boundary-evidence.ts";
+import {
+  evaluateDesign,
+  evaluateEvidence,
+  locate,
+} from "../../booster-design/tools/aidlc-sensor-boundary-evidence.ts";
 
 setDefaultTimeout(NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
 
@@ -80,16 +84,72 @@ describe("booster plugins: authored content", () => {
 });
 
 describe("booster-design boundary-evidence sensor", () => {
-  test("passes with a boundaries section that names a check", () => {
-    expect(evaluate("## Component Boundaries\nAn ArchUnit test guards them.\n").pass).toBe(true);
+  const design = (body: string) => `## Component Boundaries\n${body}\n`;
+  const rule = "- AR-1 | domain imports no adapter | check: `ArchitectureTest#domain_is_clean`";
+
+  test("design check passes with a rule that names its test, or a stated deviation", () => {
+    expect(evaluateDesign(design(rule)).pass).toBe(true);
+    expect(evaluateDesign(design("- AR-2 deviation: no tool for this language yet")).pass).toBe(true);
   });
-  test("passes with a stated deviation", () => {
-    expect(evaluate("## Component Boundaries\nDeviation: no tool for this language yet.\n").pass).toBe(true);
+  test("design check fails with no section, an empty section, or a rule without a test", () => {
+    expect(evaluateDesign("## Other\nx\n").pass).toBe(false);
+    expect(evaluateDesign(design("")).pass).toBe(false);
+    expect(evaluateDesign(design("- AR-3 | domain imports no adapter")).pass).toBe(false);
+    expect(evaluateDesign(design("Three components, guarded by tests.")).pass).toBe(false);
   });
-  test("fails with no section, an empty section, or no check named", () => {
-    expect(evaluate("## Other\nx\n").pass).toBe(false);
-    expect(evaluate("## Component Boundaries\n\n## Next\n").pass).toBe(false);
-    expect(evaluate("## Component Boundaries\nThree components.\n").pass).toBe(false);
+
+  function project(opts: { source?: string; xml?: string }): { root: string; markdown: string } {
+    const root = mkdtempSync(join(tmpdir(), "aidlc-boundary-"));
+    mkdirSync(join(root, "src", "test"), { recursive: true });
+    if (opts.source) writeFileSync(join(root, "src", "test", "ArchitectureTest.java"), opts.source);
+    if (opts.xml !== undefined) {
+      mkdirSync(join(root, "build", "test-results", "test"), { recursive: true });
+      writeFileSync(join(root, "build", "test-results", "test", "TEST-ArchitectureTest.xml"), opts.xml);
+    }
+    return { root, markdown: design(rule) };
+  }
+  const passing = '<testsuite><testcase name="domain_is_clean()" classname="app.ArchitectureTest"/></testsuite>';
+  const source = "class ArchitectureTest { void domain_is_clean() {} } // AR-1";
+
+  test("evidence check passes when the test exists, mentions its rule and passed", () => {
+    const p = project({ source, xml: passing });
+    expect(evaluateEvidence(p.markdown, p.root)).toEqual({ pass: true, findings_count: 0, findings: [] });
+  });
+  test("evidence check names a missing file, a missing method, a missing or failed result", () => {
+    const noFile = project({ xml: passing });
+    expect(evaluateEvidence(noFile.markdown, noFile.root).findings[0]).toContain("no source file named ArchitectureTest");
+    const noMethod = project({ source: "class ArchitectureTest {}", xml: passing });
+    expect(evaluateEvidence(noMethod.markdown, noMethod.root).findings[0]).toContain("has no domain_is_clean");
+    const noResults = project({ source });
+    expect(evaluateEvidence(noResults.markdown, noResults.root).findings[0]).toContain("not shown to run");
+    const absent = project({ source, xml: "<testsuite></testsuite>" });
+    expect(evaluateEvidence(absent.markdown, absent.root).findings[0]).toContain("not in the latest test results");
+    const failed = project({
+      source,
+      xml: '<testsuite><testcase name="domain_is_clean()" classname="app.ArchitectureTest"><failure/></testcase></testsuite>',
+    });
+    expect(evaluateEvidence(failed.markdown, failed.root).findings[0]).toContain("failed");
+    const skipped = project({
+      source,
+      xml: '<testsuite><testcase name="domain_is_clean()" classname="app.ArchitectureTest"><skipped/></testcase></testsuite>',
+    });
+    expect(evaluateEvidence(skipped.markdown, skipped.root).findings[0]).toContain("skipped");
+  });
+  test("locate finds the unit's design file and the project root from a record path", () => {
+    const out = join("/p", "aidlc", "spaces", "default", "intents", "i", "construction", "u1", "code-generation", "code-summary.md");
+    expect(locate(out)).toEqual({
+      design: join("/p", "aidlc", "spaces", "default", "intents", "i", "construction", "u1", "nfr-design", "logical-components.md"),
+      root: "/p",
+    });
+  });
+  test("the tool passes through a file it does not own", () => {
+    const r = spawnSync(
+      process.execPath,
+      [join(DESIGN, "tools", "aidlc-sensor-boundary-evidence.ts"), "--stage", "code-generation", "--output-path", "/nonexistent/other.md"],
+      { encoding: "utf-8" },
+    );
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual({ pass: true, findings_count: 0, findings: [] });
   });
 });
 
@@ -102,6 +162,9 @@ describe("booster plugins: composed into an install", () => {
       f.filter((n) => n.scopes?.includes("mvp")).length,
     );
     expect(f.find((n) => n.slug === "nfr-design")?.sensors).not.toContain("boundary-evidence");
+    expect(readFileSync(join(flowOnly, "aidlc/spaces/default/memory/phases/construction.md"), "utf-8")).toContain(
+      "Design Questions",
+    );
     expect(readFileSync(join(flowOnly, "aidlc/spaces/default/memory/team.md"), "utf-8")).not.toContain(
       "Architecture Defaults",
     );
@@ -111,6 +174,7 @@ describe("booster plugins: composed into an install", () => {
     const d = graphNodes(designOnly);
     expect(d.filter((n) => n.scopes?.includes("booster-flow-lean")).length).toBe(0);
     expect(d.find((n) => n.slug === "nfr-design")?.sensors).toContain("boundary-evidence");
+    expect(d.find((n) => n.slug === "code-generation")?.sensors).toContain("boundary-evidence");
     expect(readFileSync(join(designOnly, "aidlc/spaces/default/memory/team.md"), "utf-8")).toContain(
       "Architecture Defaults",
     );

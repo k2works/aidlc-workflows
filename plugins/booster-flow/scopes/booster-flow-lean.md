@@ -5,7 +5,7 @@ depth: Standard
 keywords:
   - booster flow lean
   - lean mvp
-description: The mvp stages with a lighter ceremony; plan approval stays on
+description: The mvp stages with a lighter ceremony; plan approval stays on. New work - /booster-flow-lean; running work - /aidlc --scope booster-flow-lean
 skeleton: on
 guard_policy: off
 runner: true
